@@ -10,6 +10,12 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  # Flutter 3.50 deprecated `package:flutter/material.dart` in favour of the
+  # new `material_ui` package. This is a framework-wide deprecation affecting
+  # every existing Flutter UI file; keep it visible as info noise out of CI
+  # until the project deliberately migrates. Real errors/warnings still fail.
+  errors:
+    deprecated_member_use: ignore
   exclude:
     - build/**
     - android/**

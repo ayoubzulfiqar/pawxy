@@ -1,15 +1,21 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../data/config_import_service.dart';
 import '../../data/config_repository.dart';
+import '../../domain/import_models.dart';
 import '../../domain/server_model.dart';
 import 'server_state.dart';
 
 class ServerCubit extends Cubit<ServerState> {
   final ConfigRepository _configRepository;
+  final ConfigImportService _importService;
 
-  ServerCubit({ConfigRepository? configRepository})
-      : _configRepository = configRepository ?? ConfigRepository(),
+  ServerCubit({
+    ConfigRepository? configRepository,
+    ConfigImportService? importService,
+  })  : _configRepository = configRepository ?? ConfigRepository(),
+        _importService = importService ?? ConfigImportService(),
         super(ServerInitial());
 
   Future<void> loadServers({bool forceSync = false}) async {
@@ -44,6 +50,79 @@ class ServerCubit extends Cubit<ServerState> {
       _refreshPingsInBackground(servers);
     } catch (e) {
       emit(ServerError('Failed to load server list: $e'));
+    }
+  }
+
+  /// Picks WireGuard configs from device storage, validates them and refreshes
+  /// the visible server list. Returns a summary for the caller to present.
+  Future<ConfigImportSummary> importLocalConfigs() async {
+    final picked = await _importService.pickConfigFiles();
+    if (picked.isEmpty) return const ConfigImportSummary(cancelled: true);
+
+    final results = await _configRepository.importConfigFiles(picked);
+    final firstImported = results
+        .where((result) =>
+            result.status == ConfigImportStatus.imported &&
+            result.server != null)
+        .map((result) => result.server!.id)
+        .toList();
+
+    await _reloadAfterChange(
+      preferredServerId: firstImported.isEmpty ? null : firstImported.first,
+    );
+    return ConfigImportSummary(results: results);
+  }
+
+  /// Removes a locally imported config and refreshes the list.
+  Future<bool> deleteImportedConfig(ServerModel server) async {
+    final deleted = await _configRepository.deleteImportedConfig(server);
+    if (!deleted) return false;
+    await _reloadAfterChange();
+    return true;
+  }
+
+  /// Reloads from local storage without touching the network.
+  Future<void> refreshLocalServers() => _reloadAfterChange();
+
+  Future<void> _reloadAfterChange({String? preferredServerId}) async {
+    try {
+      final servers = await _configRepository.reloadLocalServers();
+      if (servers.isEmpty) {
+        emit(const ServerError('No VPN servers available'));
+        return;
+      }
+
+      final current = state;
+      String search = '';
+      String category = 'All';
+      ServerModel? previousSelected;
+      if (current is ServerLoaded) {
+        search = current.searchQuery;
+        category = current.selectedCategory;
+        previousSelected = current.selectedServer;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final savedId = prefs.getString(AppConstants.prefSelectedServerId);
+
+      ServerModel selected = servers.first;
+      final String? wantedId = preferredServerId ?? savedId ?? previousSelected?.id;
+      if (wantedId != null) {
+        final match = servers.where((s) => s.id == wantedId).firstOrNull;
+        if (match != null) selected = match;
+      }
+      await prefs.setString(AppConstants.prefSelectedServerId, selected.id);
+
+      emit(ServerLoaded(
+        allServers: servers,
+        filteredServers: _applyFilters(servers, search, category),
+        selectedServer: selected,
+        searchQuery: search,
+        selectedCategory: category,
+      ));
+      _refreshPingsInBackground(servers);
+    } catch (e) {
+      emit(ServerError('Failed to refresh server list: $e'));
     }
   }
 
@@ -131,6 +210,8 @@ class ServerCubit extends Cubit<ServerState> {
       } else if (category == 'Asia-Pacific') {
         final country = server.country.toLowerCase();
         matchesCategory = country.contains('japan') || country.contains('australia');
+      } else if (category == 'Imported') {
+        matchesCategory = server.isImported;
       }
 
       return matchesQuery && matchesCategory;

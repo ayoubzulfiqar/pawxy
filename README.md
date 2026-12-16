@@ -32,6 +32,7 @@ Pawxy is **100% Free** for all users — with no server locks, no subscription p
 * **⚡ One-Tap Connect**: Experience effortless protection with a single tap. Our reactive concentric power button provides real-time visual status updates.
 * **🛡️ WireGuard® Protocol Security**: Utilizes modern state-of-the-art Noise protocol framework and ChaCha20-Poly1305 encryption for top-tier confidentiality.
 * **🔄 Automatic Weekly GitHub Config Sync**: Automatically checks and re-synchronizes global VPN server configurations weekly (7-day interval) or upon manual refresh directly from GitHub.
+* **📂 Import Local .conf Files**: Pick WireGuard configuration files from your device storage (Downloads, Drive, Files app), validate them before use, and connect instantly. Imported configs are persisted, tagged as **Imported**, filterable and deletable — and are never removed by the GitHub sync purge.
 * **🚀 Real HTTP Speed Tester**: Measures live HTTP bandwidth throughput (download and upload in Mbps) and real HTTP/TCP latency ping with a dynamic gauge painter.
 * **⚡ RepaintBoundary Performance Pipeline**: Engineered with Flutter `RepaintBoundary` paint isolation on high-frequency UI elements for ultra-smooth 60fps rendering without UI lag.
 * **📊 Real-Time Network Telemetry**: Monitor live upload/download speed indicators, assigned IP address, and active session timers directly on your home screen.
@@ -49,14 +50,21 @@ Pawxy is **100% Free** for all users — with no server locks, no subscription p
 
 ### 2. Choosing & Changing Servers
 * Tap the **Servers** tab on the bottom navigation bar or click **Change** on the active server bar.
-* Browse server locations organized by regional filter categories (**All**, **Americas**, **Europe**, **Asia-Pacific**) or search by country/city name.
+* Browse server locations organized by regional filter categories (**All**, **Americas**, **Europe**, **Asia-Pacific**, **Imported**) or search by country/city name.
 * Tap any server to set it as your active connection.
 
-### 3. Running Speed Tests
+### 3. Importing Your Own Config Files
+* Open the **Servers** tab and tap **Import .conf from this device**.
+* Select one or more WireGuard `.conf` files from your file manager (multiple selection is supported).
+* Each file is validated before it is saved. Invalid files are skipped with a clear reason; a summary reports imported, duplicate and failed files.
+* Imported servers appear in the **Imported** filter and can be selected, connected and deleted (trash icon) like any other server.
+* **Note:** Pawxy uses the WireGuard protocol. When downloading from providers such as vpnbook.com, pick the **WireGuard** config. OpenVPN `.ovpn` files are detected and rejected with a clear explanation.
+
+### 4. Running Speed Tests
 * Navigate to the **Speed Test** tab.
 * Tap **Start Speed Test**. Pawxy will execute live HTTP download/upload bandwidth checks and display instantaneous throughput in Mbps.
 
-### 4. Customizing Appearance
+### 5. Customizing Appearance
 * Tap the **Sun/Moon Icon** in the top right corner of the main screen to toggle between **Light Mode** (default) and **Dark Mode**.
 
 ---

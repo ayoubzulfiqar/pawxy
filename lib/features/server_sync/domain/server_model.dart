@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../core/utils/wg_config_parser.dart';
 
 class ServerModel extends Equatable {
   final String id;
@@ -10,6 +11,7 @@ class ServerModel extends Equatable {
   final String endpoint;
   final String? confContent;
   final int pingMs;
+  final bool isImported;
 
   const ServerModel({
     required this.id,
@@ -21,6 +23,7 @@ class ServerModel extends Equatable {
     required this.endpoint,
     this.confContent,
     this.pingMs = 45,
+    this.isImported = false,
   });
 
   ServerModel copyWith({
@@ -33,6 +36,7 @@ class ServerModel extends Equatable {
     String? endpoint,
     String? confContent,
     int? pingMs,
+    bool? isImported,
   }) {
     return ServerModel(
       id: id ?? this.id,
@@ -44,6 +48,7 @@ class ServerModel extends Equatable {
       endpoint: endpoint ?? this.endpoint,
       confContent: confContent ?? this.confContent,
       pingMs: pingMs ?? this.pingMs,
+      isImported: isImported ?? this.isImported,
     );
   }
 
@@ -58,6 +63,7 @@ class ServerModel extends Equatable {
       endpoint: json['endpoint'] as String? ?? 'us1.vpnbook.com:443',
       confContent: confContent,
       pingMs: json['ping_ms'] as int? ?? 45,
+      isImported: json['is_imported'] as bool? ?? false,
     );
   }
 
@@ -67,19 +73,10 @@ class ServerModel extends Equatable {
     required String confContent,
     Map<String, dynamic>? manifestOverride,
   }) {
-    String parsedEndpoint = '127.0.0.1:443';
-
-    // Parse Endpoint from .conf file robustness
-    final lines = confContent.split('\n');
-    for (var line in lines) {
-      final trimmed = line.trim();
-      if (trimmed.toLowerCase().startsWith('endpoint')) {
-        final parts = trimmed.split('=');
-        if (parts.length > 1) {
-          parsedEndpoint = parts.sublist(1).join('=').trim();
-        }
-      }
-    }
+    final parsedConfig = WgConfigParser.parse(confContent);
+    final String parsedEndpoint = WgConfigParser.normalizeEndpoint(
+      parsedConfig.endpoint ?? '127.0.0.1:443',
+    );
 
     final String cleanName = fileName.replaceAll('.conf', '').toLowerCase();
 
@@ -139,6 +136,7 @@ class ServerModel extends Equatable {
         isPro: false,
         endpoint: manifestOverride['endpoint'] as String? ?? parsedEndpoint,
         confContent: confContent,
+        isImported: manifestOverride['is_imported'] as bool? ?? false,
       );
     }
 
@@ -165,6 +163,7 @@ class ServerModel extends Equatable {
       'endpoint': endpoint,
       'confContent': confContent,
       'ping_ms': pingMs,
+      'is_imported': isImported,
     };
   }
 
@@ -174,7 +173,7 @@ class ServerModel extends Equatable {
       final lines = confContent!.split('\n');
       for (var line in lines) {
         final trimmed = line.trim();
-        if (trimmed.startsWith('Address')) {
+        if (trimmed.toLowerCase().startsWith('address')) {
           final parts = trimmed.split('=');
           if (parts.length > 1) {
             return parts[1].trim().split(',').first.split('/').first.trim();
@@ -187,9 +186,16 @@ class ServerModel extends Equatable {
 
   /// Country flag emoji generator from ISO 3166-1 alpha-2 code e.g. "US" -> "🇺🇸"
   String get flagEmoji {
-    if (flagCode.length != 2) return '🌐';
-    final int firstLetter = flagCode.codeUnitAt(0) - 0x41 + 0x1F1E6;
-    final int secondLetter = flagCode.codeUnitAt(1) - 0x41 + 0x1F1E6;
+    final code = flagCode.toUpperCase();
+    if (code.length != 2 ||
+        code.codeUnitAt(0) < 0x41 ||
+        code.codeUnitAt(0) > 0x5A ||
+        code.codeUnitAt(1) < 0x41 ||
+        code.codeUnitAt(1) > 0x5A) {
+      return '🌐';
+    }
+    final int firstLetter = code.codeUnitAt(0) - 0x41 + 0x1F1E6;
+    final int secondLetter = code.codeUnitAt(1) - 0x41 + 0x1F1E6;
     return String.fromCharCode(firstLetter) + String.fromCharCode(secondLetter);
   }
 
@@ -204,5 +210,6 @@ class ServerModel extends Equatable {
         endpoint,
         confContent,
         pingMs,
+        isImported,
       ];
 }

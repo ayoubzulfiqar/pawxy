@@ -2,7 +2,16 @@ import 'dart:async';
 import 'package:wireguard_flutter_plus/wireguard_flutter_platform_interface.dart';
 import 'package:wireguard_flutter_plus/wireguard_flutter_plus.dart';
 import 'package:pawxy/core/constants/app_constants.dart';
+import 'package:pawxy/core/utils/wg_config_parser.dart';
 import 'package:pawxy/features/server_sync/domain/server_model.dart';
+
+class VpnConfigException implements Exception {
+  final String message;
+  const VpnConfigException(this.message);
+
+  @override
+  String toString() => message;
+}
 
 class WireGuardRepository {
   final WireGuardFlutterInterface _wireguard;
@@ -26,7 +35,7 @@ class WireGuardRepository {
       );
       _isInitialized = true;
     } catch (_) {
-      // Platform specific initialization handling
+      // Platform-specific initialization handling; retried on next start.
     }
   }
 
@@ -41,37 +50,27 @@ class WireGuardRepository {
   Future<void> startVpn(ServerModel server) async {
     await initialize();
 
-    String wgConfig = server.confContent ?? '';
-    
-    // Inject MTU = 1280 for stable cellular/SIM network compatibility if missing
-    if (!wgConfig.toLowerCase().contains('mtu')) {
-      wgConfig = wgConfig.replaceFirst(
-        RegExp(r'\[Interface\]', caseSensitive: false), 
-        '[Interface]\nMTU = 1280'
+    final rawConfig = server.confContent;
+    if (rawConfig == null || rawConfig.trim().isEmpty) {
+      throw const VpnConfigException(
+        'This server has no configuration data. Try refreshing the server list.',
       );
     }
 
-    // Enforce reliable public DNS to prevent ERR_NAME_NOT_RESOLVED issues on connected browsers
-    if (wgConfig.toLowerCase().contains('dns')) {
-      wgConfig = wgConfig.replaceAll(RegExp(r'DNS\s*=.*', caseSensitive: false), 'DNS = 1.1.1.1, 8.8.8.8');
-    } else {
-      wgConfig = wgConfig.replaceFirst(
-        RegExp(r'\[Interface\]', caseSensitive: false), 
-        '[Interface]\nDNS = 1.1.1.1, 8.8.8.8'
-      );
+    final parsed = WgConfigParser.parse(rawConfig);
+    if (!parsed.isValid) {
+      throw VpnConfigException(parsed.errors.join(' '));
     }
 
-    // Remove IPv6 from AllowedIPs to prevent cellular/SIM network routing blackholes
-    wgConfig = wgConfig.replaceAll(RegExp(r',\s*::/0', caseSensitive: false), '');
-
-    String serverAddress = server.endpoint;
-    if (!serverAddress.contains(':')) {
-      serverAddress += ':51820'; // Enforce default WireGuard port if missing
+    final String serverAddress =
+        WgConfigParser.normalizeEndpoint(server.endpoint);
+    if (serverAddress.isEmpty) {
+      throw const VpnConfigException('The server endpoint is invalid.');
     }
 
     await _wireguard.startVpn(
       serverAddress: serverAddress,
-      wgQuickConfig: wgConfig,
+      wgQuickConfig: parsed.normalizedConfig,
       providerBundleIdentifier: AppConstants.iosProviderBundleIdentifier,
     );
   }

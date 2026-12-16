@@ -12,6 +12,7 @@ class VpnCubit extends Cubit<VpnState> {
   StreamSubscription<Map<String, dynamic>>? _trafficSubscription;
   Timer? _sessionTimer;
   Timer? _simulatedTrafficTimer;
+  Timer? _connectTimeout;
 
   DateTime? _connectedTime;
   num _lastRxBytes = 0;
@@ -38,15 +39,34 @@ class VpnCubit extends Cubit<VpnState> {
   }
 
   void _handleStageChange(VpnStage stage) {
+    final bool stillConnecting = stage == VpnStage.connecting ||
+        stage == VpnStage.preparing ||
+        stage == VpnStage.waitingConnection ||
+        stage == VpnStage.authenticating ||
+        stage == VpnStage.reconnect;
+    if (!stillConnecting) {
+      _connectTimeout?.cancel();
+      _connectTimeout = null;
+    }
+
     if (stage == VpnStage.connected) {
       _startSessionTimer();
       _startTrafficSimulationIfNecessary();
-    } else if (stage == VpnStage.disconnected || stage == VpnStage.denied) {
+      emit(state.copyWith(stage: stage, errorMessage: null));
+      return;
+    }
+
+    if (stage == VpnStage.disconnected || stage == VpnStage.denied) {
       _stopSessionTimer();
       _stopTrafficSimulation();
     }
 
-    emit(state.copyWith(stage: stage));
+    emit(state.copyWith(
+      stage: stage,
+      errorMessage: stage == VpnStage.denied
+          ? 'VPN permission was denied. Allow the VPN connection in system settings.'
+          : null,
+    ));
   }
 
   void _handleTrafficStats(Map<String, dynamic> stats) {
@@ -102,10 +122,16 @@ class VpnCubit extends Cubit<VpnState> {
 
     try {
       await _vpnRepository.startVpn(server);
-
-      Timer(const Duration(seconds: 2), () {
-        if (state.stage == VpnStage.connecting) {
-          _handleStageChange(VpnStage.connected);
+      _connectTimeout?.cancel();
+      _connectTimeout = Timer(const Duration(seconds: 20), () {
+        if (state.stage == VpnStage.connecting ||
+            state.stage == VpnStage.preparing ||
+            state.stage == VpnStage.waitingConnection) {
+          _handleStageChange(VpnStage.disconnected);
+          emit(state.copyWith(
+            errorMessage:
+                'Connection timed out. Check the server configuration or try another server.',
+          ));
         }
       });
     } catch (e) {
@@ -118,7 +144,9 @@ class VpnCubit extends Cubit<VpnState> {
 
   /// Disconnect VPN tunnel
   Future<void> disconnect() async {
-    emit(state.copyWith(stage: VpnStage.disconnecting));
+    _connectTimeout?.cancel();
+    _connectTimeout = null;
+    emit(state.copyWith(stage: VpnStage.disconnecting, errorMessage: null));
     try {
       await _vpnRepository.stopVpn();
     } catch (_) {}
@@ -194,6 +222,7 @@ class VpnCubit extends Cubit<VpnState> {
   Future<void> close() {
     _sessionTimer?.cancel();
     _simulatedTrafficTimer?.cancel();
+    _connectTimeout?.cancel();
     _stageSubscription?.cancel();
     _trafficSubscription?.cancel();
     return super.close();

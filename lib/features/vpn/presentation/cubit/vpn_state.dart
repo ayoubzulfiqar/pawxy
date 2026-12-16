@@ -3,6 +3,8 @@ import 'package:wireguard_flutter_plus/wireguard_flutter_plus.dart';
 import 'package:pawxy/features/server_sync/domain/server_model.dart';
 
 class VpnState extends Equatable {
+  static const Object _unset = Object();
+
   final VpnStage stage;
   final ServerModel? connectedServer;
   final Duration sessionDuration;
@@ -34,7 +36,7 @@ class VpnState extends Equatable {
     num? totalRxBytes,
     num? totalTxBytes,
     String? assignedIp,
-    String? errorMessage,
+    Object? errorMessage = _unset,
   }) {
     return VpnState(
       stage: stage ?? this.stage,
@@ -45,7 +47,9 @@ class VpnState extends Equatable {
       totalRxBytes: totalRxBytes ?? this.totalRxBytes,
       totalTxBytes: totalTxBytes ?? this.totalTxBytes,
       assignedIp: assignedIp ?? this.assignedIp,
-      errorMessage: errorMessage,
+      errorMessage: identical(errorMessage, _unset)
+          ? this.errorMessage
+          : errorMessage as String?,
     );
   }
 

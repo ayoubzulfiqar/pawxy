@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../vpn/domain/vpn_connection_state.dart';
 import '../../../vpn/presentation/cubit/vpn_cubit.dart';
 import '../../../vpn/presentation/cubit/vpn_state.dart';
+import '../../domain/import_models.dart';
+import '../../domain/server_model.dart';
 import '../cubit/server_cubit.dart';
 import '../cubit/server_state.dart';
 import '../widgets/server_card.dart';
@@ -47,6 +50,78 @@ class _ServersScreenState extends State<ServersScreen> {
         ),
         backgroundColor: AppColors.pawxyOrange,
         duration: Duration(seconds: 3),
+      ),
+    );
+  }
+
+  Future<void> _importLocalConfigs() async {
+    final summary = await context.read<ServerCubit>().importLocalConfigs();
+    if (!mounted || summary.cancelled || summary.isEmpty) return;
+
+    final parts = <String>[];
+    if (summary.importedCount > 0) parts.add('${summary.importedCount} imported');
+    if (summary.duplicateCount > 0) {
+      parts.add('${summary.duplicateCount} duplicate');
+    }
+    if (summary.failedCount > 0) parts.add('${summary.failedCount} failed');
+
+    final firstError = summary.results
+        .where((r) =>
+            r.status == ConfigImportStatus.invalid ||
+            r.status == ConfigImportStatus.error)
+        .map((r) => r.message)
+        .toList();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${parts.join(' • ')}${firstError.isNotEmpty ? '\n${firstError.first}' : ''}',
+          maxLines: 4,
+        ),
+        backgroundColor:
+            summary.failedCount > 0 ? AppColors.crimsonRed : AppColors.emeraldGreen,
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(ServerModel server) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete imported config?'),
+        content: Text(
+          '${server.fileName} will be removed from this device. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final vpnCubit = context.read<VpnCubit>();
+    final serverCubit = context.read<ServerCubit>();
+    if (vpnCubit.state.stage.isConnected &&
+        vpnCubit.state.connectedServer?.id == server.id) {
+      await vpnCubit.disconnect();
+    }
+
+    final deleted = await serverCubit.deleteImportedConfig(server);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(deleted
+            ? '${server.fileName} deleted.'
+            : 'Could not delete ${server.fileName}.'),
+        backgroundColor: deleted ? AppColors.emeraldGreen : AppColors.crimsonRed,
       ),
     );
   }
@@ -116,6 +191,39 @@ class _ServersScreenState extends State<ServersScreen> {
                 ),
               ),
 
+              const SizedBox(height: 8),
+
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.pawxyOrange,
+                    side: BorderSide(
+                      color: AppColors.pawxyOrange.withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.folder_open_rounded, size: 20),
+                  label: const Text(
+                    'Import .conf from this device',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  onPressed: _importLocalConfigs,
+                ),
+              ),
+
+              const SizedBox(height: 6),
+              Text(
+                'WireGuard .conf files only — OpenVPN .ovpn files are not supported.',
+                style: TextStyle(
+                  color: AppColors.textMuted(isDark),
+                  fontSize: 11,
+                ),
+              ),
+
               const SizedBox(height: 12),
 
               TextField(
@@ -176,6 +284,8 @@ class _ServersScreenState extends State<ServersScreen> {
                         _buildFilterChip('Europe', currentCategory, isDark),
                         const SizedBox(width: 8),
                         _buildFilterChip('Asia-Pacific', currentCategory, isDark),
+                        const SizedBox(width: 8),
+                        _buildFilterChip('Imported', currentCategory, isDark),
                       ],
                     ),
                   );
@@ -245,6 +355,9 @@ class _ServersScreenState extends State<ServersScreen> {
 
                                   widget.onSelectAndNavigateHome();
                                 },
+                                onDelete: server.isImported
+                                    ? () => _confirmDelete(server)
+                                    : null,
                               );
                             },
                           );

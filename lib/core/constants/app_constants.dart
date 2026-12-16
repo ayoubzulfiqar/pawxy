@@ -17,6 +17,8 @@ class AppConstants {
   static const String prefCachedManifestJson = 'pref_cached_manifest_json';
   static const String prefSelectedServerId = 'pref_selected_server_id';
   static const String prefLastSyncTimestamp = 'pref_last_sync_timestamp';
+  static const String prefSyncedConfigNames = 'pref_synced_config_names';
+  static const String prefImportedConfigNames = 'pref_imported_config_names';
 
   // WireGuard Interface Config
   static const String wgInterfaceName = 'wg0';

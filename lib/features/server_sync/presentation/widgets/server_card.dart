@@ -7,6 +7,7 @@ class ServerCard extends StatelessWidget {
   final bool isSelected;
   final bool isConnected;
   final VoidCallback onSelect;
+  final VoidCallback? onDelete;
 
   const ServerCard({
     super.key,
@@ -14,6 +15,7 @@ class ServerCard extends StatelessWidget {
     required this.isSelected,
     required this.isConnected,
     required this.onSelect,
+    this.onDelete,
   });
 
   @override
@@ -83,11 +85,13 @@ class ServerCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${server.city} • WireGuard',
+                    '${server.city} • WireGuard${server.isImported ? ' • Imported' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppColors.textSecondary(isDark),
+                      color: server.isImported
+                          ? AppColors.pawxyOrange
+                          : AppColors.textSecondary(isDark),
                       fontSize: 12,
                     ),
                   ),
@@ -114,6 +118,20 @@ class ServerCard extends StatelessWidget {
             ),
 
             const SizedBox(width: 10),
+
+            if (server.isImported && !isConnected && onDelete != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      color: AppColors.crimsonRed, size: 18),
+                  tooltip: 'Delete imported config',
+                  constraints:
+                      const BoxConstraints.tightFor(width: 32, height: 32),
+                  padding: EdgeInsets.zero,
+                  onPressed: onDelete,
+                ),
+              ),
 
             _buildActionButton(context),
           ],

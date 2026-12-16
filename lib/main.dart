@@ -13,21 +13,8 @@ import 'features/vpn/presentation/cubit/vpn_cubit.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Color(0xFFF6F8FC),
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
-
+  // No global orientation lock: tablets, foldables and desktop targets need
+  // both orientations. Individual screens lay out with SafeArea + flex.
   runApp(const PawxyApp());
 }
 
@@ -63,6 +50,19 @@ class PawxyApp extends StatelessWidget {
         ],
         child: BlocBuilder<ThemeCubit, ThemeMode>(
           builder: (context, themeMode) {
+            final bool isDark = themeMode == ThemeMode.dark ||
+                (themeMode == ThemeMode.system &&
+                    MediaQuery.of(context).platformBrightness == Brightness.dark);
+            SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness:
+                  isDark ? Brightness.light : Brightness.dark,
+              systemNavigationBarColor:
+                  isDark ? const Color(0xFF111318) : const Color(0xFFF6F8FC),
+              systemNavigationBarIconBrightness:
+                  isDark ? Brightness.light : Brightness.dark,
+            ));
+
             return MaterialApp(
               title: 'Pawxy VPN',
               debugShowCheckedModeBanner: false,
